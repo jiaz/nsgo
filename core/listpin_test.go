@@ -164,3 +164,65 @@ func TestListAnimatedPinReachesAFarRow(t *testing.T) {
 		}
 	}
 }
+
+// Rapid animated ScrollToIndexAt commands while the platform is still easing
+// through earlier offsets must not advance scrollTracker.offset ahead of the
+// platform and recycle trailing rows that are still visible in the viewport (#2792).
+func TestListAnimatedScrollKeepsVisibleTrailingCells(t *testing.T) {
+	const (
+		count    = 200
+		rowSize  = 64
+		viewport = 400
+	)
+	ref := &Ref{}
+	h := newHost(t, Size{Width: 300, Height: viewport}, func(cx *Scope) Node {
+		return List{
+			Ref:           ref,
+			TestID:        "list",
+			Style:         Style{FlexGrow: 1},
+			Count:         func() int { return count },
+			EstimatedSize: rowSize,
+			Row: func(cx *Scope, r ListRow) Node {
+				return View{Style: Style{Height: Pt(rowSize)}}
+			},
+		}
+	})
+	h.commit()
+	list := h.find("list")
+	ln := list.list
+
+	// Issue a first animated scroll far ahead, then a second one before the
+	// platform reports applying the second scroll (as happens under key repeat).
+	ref.ScrollToIndexAt(40, 0.5, 0, true)
+	h.commit()
+	if list.scroll.offset.Y != 0 {
+		t.Fatalf("animated ScrollToIndexAt jumped scroll.offset to %v before platform scrolled", list.scroll.offset.Y)
+	}
+	if list.scroll.settled() {
+		t.Fatal("pending animated ScrollTo should keep scrollTracker unsettled")
+	}
+
+	// Platform applies scroll #1 and starts easing (now at Y=32). Meanwhile the
+	// app issues scroll #2 to an even further row before the platform sees it.
+	ref.ScrollToIndexAt(60, 0.5, 0, true)
+	h.commit()
+	h.tree.Dispatch(driver.Event{Kind: driver.EventScroll, ID: list.id, Point: Point{Y: 32}, Count: 1})
+	h.commit()
+
+	if got := list.scroll.offset.Y; got != 32 {
+		t.Fatalf("scroll.offset during lagging animated scroll = %v, want 32", got)
+	}
+	// Every row intersecting the actual viewport [32, 432] must still be bound.
+	for i := 0; i <= 6; i++ {
+		if ln.byIndex[i] == nil {
+			t.Fatalf("visible trailing row %d was recycled while platform viewport is at Y=32", i)
+		}
+	}
+
+	// An immediate (non-animated) scroll still updates offset right away.
+	ref.ScrollToIndexAt(80, 0, 0, false)
+	h.commit()
+	if got, want := list.scroll.offset.Y, Points(80*rowSize); got != want {
+		t.Fatalf("non-animated ScrollToIndexAt offset = %v, want %v", got, want)
+	}
+}

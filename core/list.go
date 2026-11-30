@@ -609,7 +609,7 @@ func (t *Tree) outer(ln *listNode) (outerInput, bool) {
 	if sc := o.scroll; sc != nil {
 		in.scrolls = true
 		at := sc.main(sc.offset)
-		if sc.to != nil {
+		if sc.to != nil && !sc.to.Animated {
 			at = sc.main(sc.to.Point)
 		}
 		in.offset = at + sc.main(sc.by)
@@ -1314,9 +1314,9 @@ func (t *Tree) emitScrollBy(n *node, before bool) {
 					break
 				}
 			}
-			sc.offset.X += d.X
-			sc.offset.Y += d.Y
 			if !c.Animated {
+				sc.offset.X += d.X
+				sc.offset.Y += d.Y
 				t.followAnchoredOverlays()
 			}
 			return

@@ -799,15 +799,16 @@ type scrollTracker struct {
 func (st *scrollTracker) issue(to, animated bool, p Point) {
 	st.issued++
 	st.pending = append(st.pending, pendingScroll{n: st.issued, to: to, animated: animated, p: p, before: st.offset})
-	if to {
-		st.offset = p
-	} else {
+	switch {
+	case !to:
 		st.offset.X += p.X
 		st.offset.Y += p.Y
+	case !animated:
+		st.offset = p
 	}
 }
 
-// report records an offset the platform reported after applying applied scrolls: those it had not applied yet still count, so a report that predates them does not move the content back.
+// report records an offset the platform reported after applying applied scrolls: those it had not applied yet still count, so a report that predates them does not move the content back. Animated ScrollTo targets are not applied ahead of platform reports because the view has not reached them yet.
 func (st *scrollTracker) report(p Point, applied uint32) {
 	st.applied = max(st.applied, applied)
 	k := 0
@@ -818,11 +819,12 @@ func (st *scrollTracker) report(p Point, applied uint32) {
 	for i := range st.pending {
 		s := &st.pending[i]
 		s.before = p
-		if s.to {
-			p = s.p
-		} else {
+		switch {
+		case !s.to:
 			p.X += s.p.X
 			p.Y += s.p.Y
+		case !s.animated:
+			p = s.p
 		}
 	}
 	st.offset = p
