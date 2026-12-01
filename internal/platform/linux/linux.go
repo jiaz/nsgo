@@ -312,6 +312,7 @@ type window struct {
 
 	lastPointer  driver.Point
 	cursorText   *view         // the text whose widget shows a span's cursor
+	cursorEdge   *view         // the view whose widget shows a resize-edge cursor
 	down         driver.Event  // the last press: modifiers and click count
 	lastClick    *view         // the view the last left press hit, for click counting
 	clickSkip    int           // how many of GTK's count of the last left press came before lastClick's first
@@ -1914,6 +1915,9 @@ func (w *window) delete(v *view) {
 	if w.cursorText == v {
 		w.cursorText = nil
 	}
+	if w.cursorEdge == v {
+		w.cursorEdge = nil
+	}
 	if w.wheeled == v {
 		if v.glide == w.wheelMotion {
 			w.wheelMotion = nil
@@ -1970,6 +1974,7 @@ func (w *window) windowCommand(c *driver.WindowCommand) {
 		w.showMenuBar()
 		w.applyTitleBarColor()
 		w.updateEnvironment()
+		w.updatePointerCursor()
 	case driver.WindowSetBackground:
 		if c.Color != w.chrome.background {
 			w.chrome.background = c.Color
